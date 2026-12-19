@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Court booking</title>
+<meta name="claude:search" content="A tennis court booking page for a six-court club. Customers pick a day in the next two weeks, tap open half-hour slots on a court grid, and reserve up to two hours with their name and contact details. An admin view lets staff see who booked, edit or delete bookings, and add lessons with an instructor. Looks like a sports club reservation sheet in deep court green with tennis-ball yellow highlights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f2,#0f1712);--card:light-dark(#fff,#18231c);--ink:light-dark(#14201a,#e8efe9);--muted:light-dark(#5d6b62,#9aaba0);--line:light-dark(#dde3dc,#2a382f);--court:#134a33;--court2:#1d6646;--ball:#dcf24a;--free:light-dark(#fff,#1c2a21);--freeh:light-dark(#eef8d0,#2a3b22);--res:light-dark(#d5dcd6,#34423a);--lesson:light-dark(#cfe0f2,#263a52);--past:light-dark(#e9ece7,#141d17);--err:#c8452f;--row:30px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--court);color:#fff;padding:18px 16px 0}
+.hwrap{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,46px)}
+header p{margin:4px 0 0;color:#cfe3d6;font-size:15px}
+.mode{display:flex;background:rgba(255,255,255,.1);border-radius:10px;padding:4px;gap:4px}
+.mode button{border:0;background:none;color:#fff;padding:10px 16px;border-radius:7px;min-height:44px;font-weight:600}
+.mode button[aria-pressed=true]{background:var(--ball);color:var(--court)}
+.days{max-width:1240px;margin:18px auto 0;display:flex;gap:6px;overflow-x:auto;padding-bottom:12px;scroll-snap-type:x mandatory}
+.days button{flex:none;scroll-snap-align:start;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;width:64px;padding:8px 0;display:grid;justify-items:center;line-height:1.15}
+.days b{font:700 24px "Barlow Condensed",sans-serif}
+.days small{font-size:13px;color:#cfe3d6}
+.days button[aria-pressed=true]{background:#fff;color:var(--court)}
+.days button[aria-pressed=true] small{color:var(--court2)}
+.adminbar{display:none;background:var(--ball);color:var(--court);font-size:14px;font-weight:600;text-align:center;padding:6px 12px}
+body.admin .adminbar{display:block}
+</style>
+<header>
+  <div class="hwrap">
+    <div>
+      <h1 id="clubName">Court booking</h1>
+      <p id="sub">6 courts · open 5:00 AM – 6:30 PM daily · book up to 2 hours</p>
+    </div>
+    <div class="mode" role="group" aria-label="View">
+      <button id="mCust" aria-pressed="true">Book a court</button>
+      <button id="mAdmin" aria-pressed="false">Admin</button>
+    </div>
+  </div>
+  <div class="days" id="days" aria-label="Choose a day"></div>
+</header>
+<div class="adminbar">Admin view · names visible, 4 weeks ahead, no 2-hour limit · password protection comes later</div>
+
+<style>
+.layout{max-width:1240px;margin:auto;padding:18px 16px 120px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start}
+@media(max-width:880px){.layout{grid-template-columns:minmax(0,1fr)}}
+.dayhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.dayhead h2{font-size:32px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid var(--line)}
+.lg-l{display:none!important}body.admin .lg-l{display:inline-flex!important}
+.grid{display:grid;grid-template-columns:62px repeat(6,minmax(0,1fr));gap:3px;position:relative}
+.ch{position:sticky;top:0;z-index:3;background:var(--bg);text-align:center;font:700 17px "Barlow Condensed",sans-serif;padding:6px 0;color:var(--court2)}
+:root[data-theme=dark] .ch{color:var(--ball)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ch{color:var(--ball)}}
+.t{font-size:13px;color:var(--muted);text-align:right;padding-right:6px;line-height:var(--row);white-space:nowrap}
+.t.h{color:var(--ink);font-weight:600}
+.c{border:1px solid var(--line);background:var(--free);border-radius:5px;padding:0;min-height:var(--row);font-size:12px;color:transparent}
+.c:hover{background:var(--freeh);color:var(--muted)}
+.c.sel{background:var(--ball);border-color:var(--court2);color:var(--court);font-weight:600}
+.c.past{background:repeating-linear-gradient(135deg,var(--past) 0 6px,transparent 6px 10px);border-color:transparent;cursor:not-allowed}
+.c.past:hover{color:transparent}
+.b{border-radius:5px;background:var(--res);padding:4px 6px;font-size:12px;line-height:1.25;overflow:hidden;border:0;text-align:left;color:var(--ink);cursor:default;border-left:4px solid #8a988f}
+.b.lesson{background:var(--lesson);border-left-color:#4f7fae}
+body.admin .b{cursor:pointer}
+body.admin .b:hover{filter:brightness(.95)}
+.b strong{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b em{font-style:normal;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){.grid{grid-template-columns:48px repeat(6,minmax(0,1fr));gap:2px}.t{font-size:11px;padding-right:3px}.b{padding:3px;font-size:11px}.ch{font-size:15px}}
+</style>
+<main class="layout">
+  <section>
+    <div class="dayhead">
+      <h2 id="dayTitle"></h2>
+      <div class="legend">
+        <span><i style="background:var(--free)"></i>Open</span>
+        <span><i style="background:var(--ball)"></i>Your pick</span>
+        <span><i style="background:var(--res)"></i>Reserved</span>
+        <span class="lg-l"><i style="background:var(--lesson)"></i>Lesson</span>
+        <span><i style="background:repeating-linear-gradient(135deg,var(--past) 0 3px,transparent 3px 5px)"></i>Unavailable</span>
+      </div>
+    </div>
+    <div class="grid" id="grid" aria-label="Court schedule"></div>
+    <p style="font-size:13px;color:var(--muted);margin-top:14px">Sample bookings are made up for this mock-up. Data is saved in this browser only until the spreadsheet is connected.</p>
+  </section>
+
+<style>
+aside{position:sticky;top:12px;display:grid;gap:16px}
+@media(max-width:880px){aside{position:static}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h3{font-size:24px;margin-bottom:8px}
+.pick{background:var(--court);color:#fff;border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.pick b{display:block;font:700 22px "Barlow Condensed",sans-serif}
+.pick .adj{display:flex;gap:6px;margin-top:8px}
+.pick .adj button{flex:1;min-height:40px;border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:8px}
+.pick .adj button:disabled{opacity:.35;cursor:not-allowed}
+.hint{color:var(--muted);font-size:15px;margin:0 0 14px}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+label span{font-weight:400;color:var(--muted)}
+input,select{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+.err{color:var(--err);font-size:14px;min-height:20px;margin:8px 0 0}
+.primary{width:100%;margin-top:10px;min-height:48px;border:0;border-radius:10px;background:var(--court);color:#fff;font-weight:600;font-size:17px}
+.primary:disabled{opacity:.4;cursor:not-allowed}
+.adminonly{display:none}body.admin .adminonly{display:block}
+.ghost{min-height:40px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;font-size:14px}
+.list{display:grid;gap:6px;margin:8px 0 12px;max-height:340px;overflow:auto}
+.list button{text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px}
+.list small{color:var(--muted);display:block}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+  <aside>
+    <form class="card" id="form" novalidate>
+      <h3 id="formTitle">Reserve a court</h3>
+      <div id="pick"></div>
+      <label for="fName">Name</label>
+      <input id="fName" autocomplete="name" required>
+      <label for="fPhone">Phone <span>(phone or email required)</span></label>
+      <input id="fPhone" type="tel" autocomplete="tel" inputmode="tel">
+      <label for="fEmail">Email</label>
+      <input id="fEmail" type="email" autocomplete="email">
+      <div class="adminonly">
+        <label for="fInstr">Instructor <span>(optional, for lessons)</span></label>
+        <input id="fInstr" list="instrList" autocomplete="off">
+      </div>
+      <p class="err" id="fErr" role="alert"></p>
+      <button class="primary" id="fSubmit" disabled>Pick a time first</button>
+    </form>
+
+    <div class="card adminonly">
+      <h3>Bookings this day</h3>
+      <div class="list" id="dayList"></div>
+      <div class="tools">
+        <button class="ghost" id="copyCsv" type="button">Copy all as CSV</button>
+        <button class="ghost" id="resetDemo" type="button">Reset sample data</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<datalist id="instrList"></datalist>
+
+<style>
+.bar{display:none;position:fixed;left:0;right:0;bottom:0;background:var(--court);color:#fff;padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:10;align-items:center;gap:12px;justify-content:space-between;box-shadow:0 -4px 16px rgba(0,0,0,.2)}
+.bar button{border:0;background:var(--ball);color:var(--court);font-weight:700;border-radius:8px;min-height:44px;padding:0 16px}
+@media(max-width:880px){.bar.on{display:flex}}
+dialog{border:0;border-radius:16px;padding:0;max-width:440px;width:calc(100% - 32px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(10,25,18,.55)}
+dialog form,dialog .in{padding:22px}
+dialog h3{font-size:28px;margin-bottom:6px}
+.row{display:flex;gap:8px;margin-top:16px}
+.row button{flex:1}
+.danger{min-height:48px;border:1px solid var(--err);color:var(--err);background:none;border-radius:10px;font-weight:600}
+.toast{position:fixed;left:50%;top:16px;transform:translate(-50%,-150%);background:#14201a;color:#fff;padding:10px 16px;border-radius:10px;z-index:20;transition:transform .25s;font-size:15px;max-width:90vw}
+.toast.on{transform:translate(-50%,0)}
+.ok{width:56px;height:56px;border-radius:50%;background:var(--ball);display:grid;place-items:center;margin-bottom:12px}
+</style>
+<div class="bar" id="bar"><span id="barTxt"></span><button id="barGo" type="button">Continue</button></div>
+
+<dialog id="editDlg">
+  <form id="editForm" method="dialog" novalidate>
+    <h3>Edit booking</h3>
+    <p class="hint" id="eWhen"></p>
+    <label for="eName">Name</label><input id="eName">
+    <label for="ePhone">Phone</label><input id="ePhone" type="tel">
+    <label for="eEmail">Email</label><input id="eEmail" type="email">
+    <label for="eInstr">Instructor <span>(optional)</span></label><input id="eInstr" list="instrList" autocomplete="off">
+    <p class="err" id="eErr" role="alert"></p>
+    <div class="row"><button class="ghost" type="button" id="eCancel">Cancel</button><button class="primary" style="margin:0" id="eSave">Save</button></div>
+    <div class="row"><button class="danger" type="button" id="eDel">Delete booking</button></div>
+  </form>
+</dialog>
+
+<dialog id="doneDlg">
+  <div class="in">
+    <div class="ok"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#134a33" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
+    <h3 id="dTitle">You're booked</h3>
+    <p id="dBody" style="margin:0"></p>
+    <div class="row"><button class="primary" style="margin:0" id="dClose" type="button">Done</button></div>
+  </div>
+</dialog>
+
+<dialog id="confDlg">
+  <div class="in">
+    <h3>Delete this booking?</h3>
+    <p id="cBody" class="hint"></p>
+    <div class="row"><button class="ghost" id="cNo" type="button">Keep it</button><button class="danger" id="cYes" type="button">Delete</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/* ---------- Config ---------- */
+const CONFIG = {
+  courts: 6,
+  openMin: 5 * 60,          // 5:00 AM
+  closeMin: 18 * 60 + 30,   // 6:30 PM (last slot starts 6:00)
+  slotMin: 30,
+  maxCustomerSlots: 4,      // 2 hours
+  daysAhead: 14,            // customers
+  adminDaysAhead: 28        // admins
+};
+const SLOTS = [];
+for (let m = CONFIG.openMin; m < CONFIG.closeMin; m += CONFIG.slotMin) SLOTS.push(m);
+
+/* ---------- Helpers ---------- */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const toMin = s => { const [h, mm] = s.split(':').map(Number); return h * 60 + mm; };
+const fmtT = m => { let h = Math.floor(m / 60); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${pad(m % 60)} ${ap}`; };
+const fmtDur = n => { const h = n * CONFIG.slotMin / 60; return h === 1 ? '1 hour' : `${h} hours`; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtDay = (d, o) => d.toLocaleDateString('en-US', o);
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+
+function buildDays(n = CONFIG.daysAhead) {
+  const out = [], t = new Date(); t.setHours(0, 0, 0, 0);
+  for (let i = 0; i < n; i++) { const d = new Date(t); d.setDate(t.getDate() + i); out.push(d); }
+  return out;
+}
+let DAYS = buildDays();
+
+const overlaps = (a, b) => a.court === b.court && a.date === b.date && toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
+
+/* ---------- Data layer (swap for Google Sheets later) ---------- */
+const Store = (() => {
+  const KEY = 'courtBookings_v1';
+  let mem = null;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} };
+  function load() {
+    if (mem) return mem;
+    try { const raw = localStorage.getItem(KEY); if (raw) { mem = JSON.parse(raw); return mem; } } catch (e) {}
+    mem = seed(); save(); return mem;
+  }
+  return {
+    async list() { return load().map(b => ({ ...b })); },
+    async create(b) {
+      const all = load();
+      if (all.some(x => overlaps(x, b))) throw new Error('Sorry, that time was just taken. Please pick another slot.');
+      const rec = { ...b, id: uid(), createdAt: new Date().toISOString() };
+      all.push(rec); save(); return rec;
+    },
+    async update(id, patch) {
+      const all = load(), i = all.findIndex(x => x.id === id);
+      if (i < 0) throw new Error('Booking not found.');
+      all[i] = { ...all[i], ...patch, updatedAt: new Date().toISOString() }; save(); return all[i];
+    },
+    async remove(id) { mem = load().filter(x => x.id !== id); save(); },
+    async reset() { mem = seed(); save(); }
+  };
+})();
+
+function seed() {
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const names = ['Maria Lopez', 'James Carter', 'Priya Shah', 'Tom Becker', 'Aisha Grant', 'Leo Novak', 'Hannah Kim', 'Marcus Reed', 'Elena Rossi', 'Sam Okafor', 'Grace Liu', 'Ben Walsh'];
+  const coaches = ['Coach Dana', 'Coach Rafael'];
+  const out = [];
+  DAYS.forEach((d, di) => {
+    for (let c = 1; c <= CONFIG.courts; c++) {
+      const n = Math.floor(r() * 4);
+      for (let k = 0; k < n; k++) {
+        const len = 2 + Math.floor(r() * 3), si = Math.floor(r() * (SLOTS.length - len));
+        const b = { court: c, date: ymd(d), start: hm(SLOTS[si]), end: hm(SLOTS[si] + len * CONFIG.slotMin) };
+        if (out.some(x => overlaps(x, b))) continue;
+        const nm = names[Math.floor(r() * names.length)], lesson = r() < 0.22;
+        out.push({ ...b, id: uid() + k + c + di, name: nm,
+          phone: r() < 0.7 ? `(555) ${100 + Math.floor(r() * 900)}-${1000 + Math.floor(r() * 9000)}` : '',
+          email: r() < 0.6 ? nm.toLowerCase().replace(' ', '.') + '@example.com' : '',
+          instructor: lesson ? coaches[Math.floor(r() * 2)] : '',
+          source: lesson ? 'admin' : 'customer', createdAt: new Date().toISOString() });
+      }
+    }
+  });
+  if (!out.some(x => x.phone || x.email)) out[0].phone = '(555) 123-4567';
+  return out.map(b => (b.phone || b.email) ? b : { ...b, phone: '(555) 200-3000' });
+}
+
+/* ---------- State ---------- */
+const state = { admin: false, day: 0, sel: null, bookings: [], editing: null };
+const maxSlots = () => state.admin ? SLOTS.length : CONFIG.maxCustomerSlots;
+const curDate = () => ymd(DAYS[state.day]);
+const isPast = i => state.day === 0 && SLOTS[i] <= nowMin();
+const bookingAt = (court, i) => state.bookings.find(b => b.court === court && b.date === curDate() && toMin(b.start) <= SLOTS[i] && SLOTS[i] < toMin(b.end));
+const isFree = (court, i) => i >= 0 && i < SLOTS.length && !isPast(i) && !bookingAt(court, i);
+const rangeFree = (court, a, z) => { for (let i = a; i <= z; i++) if (!isFree(court, i)) return false; return true; };
+
+/* ---------- Render ---------- */
+function renderDays() {
+  $('days').innerHTML = DAYS.map((d, i) => `<button type="button" data-i="${i}" aria-pressed="${i === state.day}">
+    <small>${i === 0 ? 'Today' : fmtDay(d, { weekday: 'short' })}</small><b>${d.getDate()}</b><small>${fmtDay(d, { month: 'short' })}</small></button>`).join('');
+}
+
+function renderGrid() {
+  const g = $('grid'), date = curDate();
+  g.style.gridTemplateRows = `auto repeat(${SLOTS.length}, var(--row))`;
+  let h = `<div class="ch" style="grid-row:1;grid-column:1"></div>`;
+  for (let c = 1; c <= CONFIG.courts; c++) h += `<div class="ch" style="grid-row:1;grid-column:${c + 1}"><span class="lgc">Court </span>${c}</div>`;
+  SLOTS.forEach((m, i) => { h += `<div class="t${m % 60 ? '' : ' h'}" style="grid-row:${i + 2};grid-column:1">${fmtT(m).replace(':00', '')}</div>`; });
+  const dayB = state.bookings.filter(b => b.date === date);
+  for (let c = 1; c <= CONFIG.courts; c++) {
+    let i = 0;
+    while (i < SLOTS.length) {
+      const m = SLOTS[i];
+      const b = dayB.find(b => b.court === c && toMin(b.start) <= m && m < toMin(b.end));
+      if (b) {
+        const span = Math.max(1, Math.round((Math.min(toMin(b.end), CONFIG.closeMin) - m) / CONFIG.slotMin));
+        const pos = `grid-row:${i + 2}/span ${span};grid-column:${c + 1}`;
+        if (state.admin) {
+          h += `<button type="button" class="b${b.instructor ? ' lesson' : ''}" style="${pos}" data-id="${esc(b.id)}" title="${esc(b.name)}">
+            <strong>${esc(b.name)}</strong>${span > 1 ? `<em>${fmtT(toMin(b.start))}–${fmtT(toMin(b.end))}</em>` : ''}${b.instructor && span > 2 ? `<em>Lesson · ${esc(b.instructor)}</em>` : ''}</button>`;
+        } else {
+          h += `<div class="b" style="${pos}" aria-label="Reserved"><strong>Reserved</strong></div>`;
+        }
+        i += span; continue;
+      }
+      const sel = state.sel && state.sel.court === c && i >= state.sel.a && i <= state.sel.z;
+      const past = isPast(i);
+      h += `<button type="button" class="c${sel ? ' sel' : ''}${past ? ' past' : ''}" style="grid-row:${i + 2};grid-column:${c + 1}" data-c="${c}" data-i="${i}" ${past ? 'disabled aria-label="Unavailable"' : `aria-label="Court ${c}, ${fmtT(m)}${sel ? ', selected' : ''}"`}>${sel ? (i === state.sel.a ? fmtT(m) : '') : (past ? '' : fmtT(m).replace(/ (AM|PM)/, ''))}</button>`;
+      i++;
+    }
+  }
+  g.innerHTML = h;
+  $('dayTitle').textContent = fmtDay(DAYS[state.day], { weekday: 'long', month: 'long', day: 'numeric' });
+  document.querySelectorAll('.lgc').forEach(e => { if (innerWidth < 520) e.remove(); });
+}
+
+function renderPanel() {
+  const s = state.sel, btn = $('fSubmit');
+  $('formTitle').textContent = state.admin ? 'Add a booking' : 'Reserve a court';
+  if (!s) {
+    $('pick').innerHTML = `<p class="hint">Tap an open slot to start. Tap another slot on the same court to extend it${state.admin ? '' : ', up to 2 hours'}.</p>`;
+    btn.disabled = true; btn.textContent = 'Pick a time first';
+    $('bar').classList.remove('on');
+  } else {
+    const n = s.z - s.a + 1, st = SLOTS[s.a], en = SLOTS[s.z] + CONFIG.slotMin;
+    const canGrow = n < maxSlots() && (isFree(s.court, s.z + 1) || isFree(s.court, s.a - 1));
+    $('pick').innerHTML = `<div class="pick"><span>Court ${s.court} · ${fmtDay(DAYS[state.day], { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+      <b>${fmtT(st)} – ${fmtT(en)}</b><span>${fmtDur(n)}</span>
+      <div class="adj"><button type="button" id="shrink" ${n <= 1 ? 'disabled' : ''}>− 30 min</button><button type="button" id="grow" ${canGrow ? '' : 'disabled'}>+ 30 min</button><button type="button" id="clear">Clear</button></div></div>`;
+    btn.disabled = false; btn.textContent = state.admin ? 'Add booking' : 'Book this court';
+    $('barTxt').textContent = `Court ${s.court} · ${fmtT(st)}–${fmtT(en)}`;
+    $('bar').classList.add('on');
+  }
+  if (state.admin) renderDayList();
+}
+
+function renderDayList() {
+  const list = state.bookings.filter(b => b.date === curDate()).sort((a, b) => a.start.localeCompare(b.start) || a.court - b.court);
+  $('dayList').innerHTML = list.length ? list.map(b => `<button type="button" data-id="${esc(b.id)}"><b>${esc(b.name)}</b> · Court ${b.court}
+    <small>${fmtT(toMin(b.start))}–${fmtT(toMin(b.end))}${b.instructor ? ' · Lesson with ' + esc(b.instructor) : ''}</small>
+    <small>${[b.phone, b.email].filter(Boolean).map(esc).join(' · ')}</small></button>`).join('') : '<p class="hint">No bookings yet.</p>';
+  const coaches = [...new Set(state.bookings.map(b => b.instructor).filter(Boolean))];
+  $('instrList').innerHTML = coaches.map(c => `<option value="${esc(c)}">`).join('');
+}
+
+function render() { renderDays(); renderGrid(); renderPanel(); }
+
+/* ---------- Interaction ---------- */
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+function clickCell(c, i) {
+  const s = state.sel;
+  if (s && s.court === c) {
+    if (i >= s.a && i <= s.z) {
+      if (s.a === s.z) state.sel = null;
+      else if (i === s.a) s.a++;
+      else if (i === s.z) s.z--;
+      else state.sel = { court: c, a: i, z: i };
+    } else {
+      const a = Math.min(s.a, i), z = Math.max(s.z, i);
+      if (z - a + 1 > maxSlots()) { toast('Bookings are limited to 2 hours'); return; }
+      if (rangeFree(c, a, z)) { s.a = a; s.z = z; }
+      else state.sel = { court: c, a: i, z: i };
+    }
+  } else state.sel = { court: c, a: i, z: i };
+  renderGrid(); renderPanel();
+}
+
+$('grid').addEventListener('click', e => {
+  const cell = e.target.closest('.c'); if (cell && !cell.disabled) return clickCell(+cell.dataset.c, +cell.dataset.i);
+  const b = e.target.closest('.b[data-id]'); if (b && state.admin) openEdit(b.dataset.id);
+});
+$('days').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.day = +b.dataset.i; state.sel = null; render();
+});
+$('pick').addEventListener('click', e => {
+  const s = state.sel; if (!s) return;
+  if (e.target.id === 'clear') state.sel = null;
+  if (e.target.id === 'shrink' && s.z > s.a) s.z--;
+  if (e.target.id === 'grow') { if (isFree(s.court, s.z + 1)) s.z++; else if (isFree(s.court, s.a - 1)) s.a--; }
+  renderGrid(); renderPanel();
+});
+function setMode(admin) {
+  state.admin = admin; state.sel = null;
+  DAYS = buildDays(admin ? CONFIG.adminDaysAhead : CONFIG.daysAhead);
+  if (state.day >= DAYS.length) state.day = 0;
+  document.body.classList.toggle('admin', admin);
+  $('mCust').setAttribute('aria-pressed', !admin); $('mAdmin').setAttribute('aria-pressed', admin);
+  render();
+}
+$('mCust').onclick = () => setMode(false);
+$('mAdmin').onclick = () => setMode(true);
+$('barGo').onclick = () => { $('form').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('fName').focus(), 400); };
+
+function validContact(name, phone, email) {
+  if (!name.trim()) return 'Please enter a name.';
+  if (!phone.trim() && !email.trim()) return 'Please add a phone number or email.';
+  if (phone.trim() && phone.replace(/\D/g, '').length < 7) return 'That phone number looks too short.';
+  if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return 'That email doesn’t look right.';
+  return '';
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const s = state.sel; if (!s) return;
+  const name = $('fName').value, phone = $('fPhone').value, email = $('fEmail').value;
+  const err = validContact(name, phone, email); $('fErr').textContent = err; if (err) return;
+  const rec = { court: s.court, date: curDate(), start: hm(SLOTS[s.a]), end: hm(SLOTS[s.z] + CONFIG.slotMin),
+    name: name.trim(), phone: phone.trim(), email: email.trim(),
+    instructor: state.admin ? $('fInstr').value.trim() : '', source: state.admin ? 'admin' : 'customer' };
+  $('fSubmit').disabled = true;
+  try {
+    await Store.create(rec);
+    state.bookings = await Store.list(); state.sel = null;
+    $('form').reset(); $('fErr').textContent = '';
+    if (state.admin) { toast(`Added ${rec.name} on court ${rec.court}`); render(); }
+    else {
+      $('dBody').innerHTML = `<b>Court ${rec.court}</b>, ${esc(fmtDay(parseYmd(rec.date), { weekday: 'long', month: 'long', day: 'numeric' }))}<br>${fmtT(toMin(rec.start))} – ${fmtT(toMin(rec.end))}<br><span style="color:var(--muted)">Booked for ${esc(rec.name)}</span>`;
+      render(); $('doneDlg').showModal();
+    }
+  } catch (ex) {
+    $('fErr').textContent = ex.message;
+    state.bookings = await Store.list(); state.sel = null; render();
+  }
+});
+$('dClose').onclick = () => $('doneDlg').close();
+
+/* Admin edit */
+function openEdit(id) {
+  const b = state.bookings.find(x => x.id === id); if (!b) return;
+  state.editing = b;
+  $('eWhen').textContent = `Court ${b.court} · ${fmtDay(parseYmd(b.date), { weekday: 'short', month: 'short', day: 'numeric' })} · ${fmtT(toMin(b.start))}–${fmtT(toMin(b.end))}`;
+  $('eName').value = b.name; $('ePhone').value = b.phone || ''; $('eEmail').value = b.email || ''; $('eInstr').value = b.instructor || '';
+  $('eErr').textContent = '';
+  $('editDlg').showModal();
+}
+$('dayList').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) openEdit(b.dataset.id); });
+$('eCancel').onclick = () => $('editDlg').close();
+$('editForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('eName').value, phone = $('ePhone').value, email = $('eEmail').value;
+  const err = validContact(name, phone, email); $('eErr').textContent = err; if (err) return;
+  await Store.update(state.editing.id, { name: name.trim(), phone: phone.trim(), email: email.trim(), instructor: $('eInstr').value.trim() });
+  state.bookings = await Store.list(); $('editDlg').close(); toast('Booking updated'); render();
+});
+$('eDel').onclick = () => {
+  const b = state.editing;
+  $('cBody').textContent = `${b.name} · Court ${b.court} · ${fmtT(toMin(b.start))}–${fmtT(toMin(b.end))}. This can’t be undone.`;
+  $('confDlg').showModal();
+};
+$('cNo').onclick = () => $('confDlg').close();
+$('cYes').onclick = async () => {
+  await Store.remove(state.editing.id);
+  state.bookings = await Store.list(); $('confDlg').close(); $('editDlg').close(); toast('Booking deleted'); render();
+};
+
+/* Admin tools */
+$('copyCsv').onclick = async () => {
+  const cols = ['id', 'date', 'court', 'start', 'end', 'name', 'phone', 'email', 'instructor', 'source', 'createdAt'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [cols.join(','), ...state.bookings.slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).map(b => cols.map(c => q(b[c])).join(','))].join('\n');
+  try { await navigator.clipboard.writeText(csv); toast(`Copied ${state.bookings.length} bookings`); } catch (e) { toast('Copy was blocked by the browser'); }
+};
+$('resetDemo').onclick = async () => { await Store.reset(); state.bookings = await Store.list(); state.sel = null; render(); toast('Sample data reset'); };
+
+/* Keep "past" slots and the 14-day window current */
+setInterval(() => {
+  const first = ymd(new Date());
+  if (first !== ymd(DAYS[0])) { DAYS = buildDays(state.admin ? CONFIG.adminDaysAhead : CONFIG.daysAhead); state.day = 0; state.sel = null; }
+  if (state.sel && !rangeFree(state.sel.court, state.sel.a, state.sel.z)) state.sel = null;
+  render();
+}, 60000);
+
+(async () => { state.bookings = await Store.list(); render(); })();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
