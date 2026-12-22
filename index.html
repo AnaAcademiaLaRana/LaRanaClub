@@ -51,7 +51,7 @@ body.admin .adminbar{display:block}
   </div>
   <div class="days" id="days" aria-label="Choose a day"></div>
 </header>
-<div class="adminbar">Admin view · names visible, 4 weeks ahead, no 2-hour limit · password protection comes later</div>
+<div class="adminbar">Admin view · names visible, 4 weeks ahead, no 2-hour limit</div>
 
 <style>
 .layout{max-width:1240px;margin:auto;padding:18px 16px 120px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start}
@@ -94,7 +94,7 @@ body.admin .b:hover{filter:brightness(.95)}
       </div>
     </div>
     <div class="grid" id="grid" aria-label="Court schedule"></div>
-    <p style="font-size:13px;color:var(--muted);margin-top:14px">Sample bookings are made up for this mock-up. Data is saved in this browser only until the spreadsheet is connected.</p>
+    <p id="note" style="font-size:13px;color:var(--muted);margin-top:14px">Loading schedule…</p>
   </section>
 
 <style>
@@ -145,6 +145,7 @@ input,select{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--
       <div class="tools">
         <button class="ghost" id="copyCsv" type="button">Copy all as CSV</button>
         <button class="ghost" id="resetDemo" type="button">Reset sample data</button>
+        <button class="ghost" id="logout" type="button">Leave admin</button>
       </div>
     </div>
   </aside>
@@ -199,12 +200,23 @@ dialog h3{font-size:28px;margin-bottom:6px}
   </div>
 </dialog>
 
+<dialog id="pwDlg">
+  <form id="pwForm" novalidate>
+    <h3>Admin login</h3>
+    <label for="pwIn">Password</label><input id="pwIn" type="password" autocomplete="current-password">
+    <p class="err" id="pwErr" role="alert"></p>
+    <div class="row"><button class="ghost" type="button" id="pwCancel">Cancel</button><button class="primary" style="margin:0" id="pwGo">Log in</button></div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status"></div>
 
 <script>
 {
 /* ---------- Config ---------- */
 const CONFIG = {
+  // Paste your Apps Script web app URL here (ends in /exec). Leave empty for demo mode.
+  apiUrl: '',
   courts: 6,
   openMin: 5 * 60,          // 5:00 AM
   closeMin: 18 * 60 + 30,   // 6:30 PM (last slot starts 6:00)
@@ -240,7 +252,7 @@ let DAYS = buildDays();
 const overlaps = (a, b) => a.court === b.court && a.date === b.date && toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
 
 /* ---------- Data layer (swap for Google Sheets later) ---------- */
-const Store = (() => {
+const LocalStore = (() => {
   const KEY = 'courtBookings_v1';
   let mem = null;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} };
@@ -266,6 +278,28 @@ const Store = (() => {
     async reset() { mem = seed(); save(); }
   };
 })();
+
+/* Live mode: talks to the Google Apps Script backend */
+let adminPw = '';
+try { adminPw = sessionStorage.getItem('courtAdminPw') || ''; } catch (e) {}
+async function api(action, payload = {}) {
+  let res;
+  try {
+    res = await fetch(CONFIG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...payload }) });
+  } catch (e) { throw new Error('Can’t reach the booking server. Check your connection and try again.'); }
+  const data = await res.json().catch(() => ({ ok: false, error: 'Unexpected server response.' }));
+  if (!data.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+const RemoteStore = {
+  async list() { return (await api('list', { password: state.admin ? adminPw : undefined })).bookings; },
+  async create(b) { return (await api('create', { booking: b, password: state.admin ? adminPw : undefined })).booking; },
+  async update(id, patch) { return (await api('update', { id, patch, password: adminPw })).booking; },
+  async remove(id) { await api('remove', { id, password: adminPw }); },
+  async reset() {}
+};
+const LIVE = !!CONFIG.apiUrl;
+const Store = LIVE ? RemoteStore : LocalStore;
 
 function seed() {
   let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -409,14 +443,39 @@ $('pick').addEventListener('click', e => {
   if (e.target.id === 'grow') { if (isFree(s.court, s.z + 1)) s.z++; else if (isFree(s.court, s.a - 1)) s.a--; }
   renderGrid(); renderPanel();
 });
-function setMode(admin) {
+async function setMode(admin) {
+  if (admin && LIVE && !adminPw) { $('pwErr').textContent = ''; $('pwIn').value = ''; $('pwDlg').showModal(); return; }
   state.admin = admin; state.sel = null;
   DAYS = buildDays(admin ? CONFIG.adminDaysAhead : CONFIG.daysAhead);
   if (state.day >= DAYS.length) state.day = 0;
   document.body.classList.toggle('admin', admin);
   $('mCust').setAttribute('aria-pressed', !admin); $('mAdmin').setAttribute('aria-pressed', admin);
   render();
+  await refresh();
 }
+async function refresh() {
+  try { state.bookings = await Store.list(); }
+  catch (e) {
+    if (/password/i.test(e.message) && state.admin) { logout(); toast('Please log in again'); return; }
+    toast(e.message); return;
+  }
+  if (state.sel && !rangeFree(state.sel.court, state.sel.a, state.sel.z)) state.sel = null;
+  $('note').textContent = LIVE ? 'Schedule refreshes every minute.' : 'Demo mode: sample bookings are made up and saved in this browser only.';
+  render();
+}
+function logout() {
+  adminPw = ''; try { sessionStorage.removeItem('courtAdminPw'); } catch (e) {}
+  setMode(false);
+}
+$('pwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pw = $('pwIn').value; $('pwErr').textContent = ''; $('pwGo').disabled = true;
+  try { await api('login', { password: pw }); adminPw = pw; try { sessionStorage.setItem('courtAdminPw', pw); } catch (x) {} $('pwDlg').close(); setMode(true); }
+  catch (ex) { $('pwErr').textContent = ex.message; }
+  $('pwGo').disabled = false;
+});
+$('pwCancel').onclick = () => $('pwDlg').close();
+$('logout').onclick = logout;
 $('mCust').onclick = () => setMode(false);
 $('mAdmin').onclick = () => setMode(true);
 $('barGo').onclick = () => { $('form').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('fName').focus(), 400); };
@@ -449,7 +508,8 @@ $('form').addEventListener('submit', async e => {
     }
   } catch (ex) {
     $('fErr').textContent = ex.message;
-    state.bookings = await Store.list(); state.sel = null; render();
+    $('fSubmit').disabled = false;
+    if (/taken/.test(ex.message)) { state.sel = null; await refresh(); }
   }
 });
 $('dClose').onclick = () => $('doneDlg').close();
@@ -469,8 +529,12 @@ $('editForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('eName').value, phone = $('ePhone').value, email = $('eEmail').value;
   const err = validContact(name, phone, email); $('eErr').textContent = err; if (err) return;
-  await Store.update(state.editing.id, { name: name.trim(), phone: phone.trim(), email: email.trim(), instructor: $('eInstr').value.trim() });
-  state.bookings = await Store.list(); $('editDlg').close(); toast('Booking updated'); render();
+  $('eSave').disabled = true;
+  try {
+    await Store.update(state.editing.id, { name: name.trim(), phone: phone.trim(), email: email.trim(), instructor: $('eInstr').value.trim() });
+    $('editDlg').close(); toast('Booking updated'); await refresh();
+  } catch (ex) { $('eErr').textContent = ex.message; }
+  $('eSave').disabled = false;
 });
 $('eDel').onclick = () => {
   const b = state.editing;
@@ -479,8 +543,10 @@ $('eDel').onclick = () => {
 };
 $('cNo').onclick = () => $('confDlg').close();
 $('cYes').onclick = async () => {
-  await Store.remove(state.editing.id);
-  state.bookings = await Store.list(); $('confDlg').close(); $('editDlg').close(); toast('Booking deleted'); render();
+  $('cYes').disabled = true;
+  try { await Store.remove(state.editing.id); $('confDlg').close(); $('editDlg').close(); toast('Booking deleted'); await refresh(); }
+  catch (ex) { $('confDlg').close(); $('eErr').textContent = ex.message; }
+  $('cYes').disabled = false;
 };
 
 /* Admin tools */
@@ -490,17 +556,18 @@ $('copyCsv').onclick = async () => {
   const csv = [cols.join(','), ...state.bookings.slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).map(b => cols.map(c => q(b[c])).join(','))].join('\n');
   try { await navigator.clipboard.writeText(csv); toast(`Copied ${state.bookings.length} bookings`); } catch (e) { toast('Copy was blocked by the browser'); }
 };
-$('resetDemo').onclick = async () => { await Store.reset(); state.bookings = await Store.list(); state.sel = null; render(); toast('Sample data reset'); };
+$('resetDemo').onclick = async () => { await Store.reset(); state.sel = null; await refresh(); toast('Sample data reset'); };
+if (LIVE) $('resetDemo').remove();
 
 /* Keep "past" slots and the 14-day window current */
 setInterval(() => {
   const first = ymd(new Date());
   if (first !== ymd(DAYS[0])) { DAYS = buildDays(state.admin ? CONFIG.adminDaysAhead : CONFIG.daysAhead); state.day = 0; state.sel = null; }
-  if (state.sel && !rangeFree(state.sel.court, state.sel.a, state.sel.z)) state.sel = null;
-  render();
+  if (LIVE) refresh(); else { if (state.sel && !rangeFree(state.sel.court, state.sel.a, state.sel.z)) state.sel = null; render(); }
 }, 60000);
 
-(async () => { state.bookings = await Store.list(); render(); })();
+render();
+refresh();
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>

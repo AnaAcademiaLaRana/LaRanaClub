@@ -4,10 +4,9 @@ Each item below is written to become its own GitHub issue.
 
 ## Security
 
-### Password-protect the admin view
-- The admin view currently has no password.
-- The password check must happen in the Google Apps Script backend, not just in the page. Anyone can read a GitHub Pages site's code, so a password checked only in the browser protects nothing.
-- Customer-facing responses must never include names, phone numbers or emails. Only admin requests do.
+### Stronger admin login (maybe)
+- Basic protection is in place: one shared admin password, checked by the Apps Script, kept for the browser session.
+- Possible upgrades: separate passwords per staff member, a log of who changed what, and locking out after repeated wrong guesses.
 
 ## Customer features
 
@@ -46,4 +45,5 @@ Each item below is written to become its own GitHub issue.
 - Admins have no 2-hour limit. Customers keep the 2-hour maximum.
 - Hours are 5:00 AM to 6:30 PM; the last slot runs 6:00–6:30 PM.
 - Admins can book up to 4 weeks ahead. Customers can book 2 weeks ahead.
-- Every 6 hours the schedule is backed up to a tab in the spreadsheet (part of the Apps Script build).
+- Every 6 hours the schedule is backed up to a separate "Court booking backups" spreadsheet, keeping the last 56 copies (2 weeks).
+- The admin password is checked by the Apps Script. Public requests never include personal info.
